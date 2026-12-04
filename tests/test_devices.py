@@ -55,6 +55,38 @@ async def test_devices_linked_to_appliance(
     assert "deprecated `via_device`" not in caplog.text
 
 
+class _NotUnpackableDeviceInfo(dict):
+    """A device info that fails when it is unpacked, like in Home Assistant 2027.12.
+
+    Since Home Assistant 2026.12 DeviceInfo is a dataclass, and unpacking it is
+    deprecated. Overriding __iter__ makes ** unpacking call keys().
+    """
+
+    def __iter__(self):
+        return super().__iter__()
+
+    def keys(self):
+        raise AssertionError("DeviceInfo must not be unpacked")
+
+
+async def test_device_info_is_not_unpacked(
+    hass: HomeAssistant, config_entry, mock_api, monkeypatch
+) -> None:
+    """Register the appliance without unpacking its DeviceInfo."""
+    monkeypatch.setattr(
+        "custom_components.remeha_home.coordinator.DeviceInfo",
+        _NotUnpackableDeviceInfo,
+    )
+    await setup_integration(hass, config_entry, mock_api)
+
+    appliance = dr.async_get(hass).async_get_device_by_identifier(
+        (DOMAIN, APPLIANCE_ID), config_entry.entry_id
+    )
+    assert appliance is not None
+    assert appliance.manufacturer == "Remeha"
+    assert appliance.model is not None
+
+
 async def test_hybrid_producers_with_same_instance_keep_separate_devices_and_energy(
     hass: HomeAssistant, config_entry, mock_api, appliance
 ) -> None:
