@@ -274,19 +274,21 @@ class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
             else:
                 appliance["consumptionData"] = dict(APPLIANCE_CONSUMPTION_DEFAULT_DATA)
 
-            self.device_info[appliance_id] = DeviceInfo(
-                identifiers={(DOMAIN, appliance_id)},
-                name=appliance["houseName"],
-                manufacturer="Remeha",
-                model=self.technical_info[appliance_id]["applianceName"],
-            )
+            appliance_device = {
+                "identifiers": {(DOMAIN, appliance_id)},
+                "name": appliance["houseName"],
+                "manufacturer": "Remeha",
+                "model": self.technical_info[appliance_id]["applianceName"],
+            }
+            self.device_info[appliance_id] = DeviceInfo(**appliance_device)
             # Register the appliance first: its zones and producers are linked to
-            # it by its device id
+            # it by its device id. The fields are passed on their own, because
+            # Home Assistant 2027.12 can no longer unpack a DeviceInfo.
             appliance_device_id = (
                 dr.async_get(self.hass)
                 .async_get_or_create(
                     config_entry_id=self.config_entry.entry_id,
-                    **self.device_info[appliance_id],
+                    **appliance_device,
                 )
                 .id
             )
