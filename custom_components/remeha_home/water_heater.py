@@ -33,24 +33,19 @@ OPERATION_ECO = "eco"
 
 OPERATION_LIST = [OPERATION_SCHEDULE, OPERATION_COMFORT, OPERATION_ECO]
 
-# The exact dhwZoneMode strings have not all been confirmed against a real
-# appliance yet, so accept the likely spellings. Unknown modes are reported as
-# None and exposed unmodified in the `remeha_mode` attribute.
+# Values of dhwZoneMode as reported by the API. Eco mode is set with the
+# anti-frost endpoint, but the dashboard reports it as "Off". Unknown modes are
+# reported as None and exposed unmodified in the `remeha_mode` attribute.
 REMEHA_DHW_MODE_TO_OPERATION = {
     "Scheduling": OPERATION_SCHEDULE,
-    "Schedule": OPERATION_SCHEDULE,
     "ContinuousComfort": OPERATION_COMFORT,
-    "Comfort": OPERATION_COMFORT,
-    "AntiFrost": OPERATION_ECO,
-    "FrostProtection": OPERATION_ECO,
-    "Reduced": OPERATION_ECO,
-    "Eco": OPERATION_ECO,
+    "Off": OPERATION_ECO,
 }
 
 OPERATION_TO_REMEHA_DHW_MODE = {
     OPERATION_SCHEDULE: "Scheduling",
     OPERATION_COMFORT: "ContinuousComfort",
-    OPERATION_ECO: "AntiFrost",
+    OPERATION_ECO: "Off",
 }
 
 
