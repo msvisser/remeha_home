@@ -6,8 +6,10 @@ import logging
 import asyncio
 from aiohttp.client_exceptions import ClientError, ClientResponseError
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.exceptions import ConfigEntryAuthFailed
 
@@ -15,6 +17,11 @@ from .api import RemehaHomeAPI
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+
+# Home Assistant 2026.x turned DeviceInfo into a dataclass with a `via_device_id`
+# field and deprecated the `via_device` identifier tuple (removed in 2027.8).
+# Older versions only support `via_device`, so detect which one to use.
+_HAS_VIA_DEVICE_ID = "via_device_id" in getattr(DeviceInfo, "__dataclass_fields__", {})
 
 _EMPTY_CONSUMPTION_DATA = {
     "heatingEnergyConsumed": 0.0,
@@ -29,11 +36,14 @@ _EMPTY_CONSUMPTION_DATA = {
 class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
     """Remeha Home update coordinator."""
 
-    def __init__(self, hass: HomeAssistant, api: RemehaHomeAPI) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, api: RemehaHomeAPI
+    ) -> None:
         """Initialize Remeha Home update coordinator."""
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=timedelta(seconds=60),
         )
@@ -134,11 +144,15 @@ class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
             else:
                 appliance["consumptionData"] = dict(_EMPTY_CONSUMPTION_DATA)
 
-            self.device_info[appliance_id] = DeviceInfo(
-                identifiers={(DOMAIN, appliance_id)},
-                name=appliance["houseName"],
-                manufacturer="Remeha",
-                model=self.technical_info[appliance_id]["applianceName"],
+            appliance_device_kwargs = {
+                "identifiers": {(DOMAIN, appliance_id)},
+                "name": appliance["houseName"],
+                "manufacturer": "Remeha",
+                "model": self.technical_info[appliance_id]["applianceName"],
+            }
+            self.device_info[appliance_id] = DeviceInfo(**appliance_device_kwargs)
+            via_device_kwargs = self._via_device_kwargs(
+                appliance_id, appliance_device_kwargs
             )
 
             for climate_zone in appliance["climateZones"]:
@@ -175,7 +189,7 @@ class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
                     model=gateway_info["name"],
                     hw_version=gateway_info["hardwareVersion"],
                     sw_version=gateway_info["softwareVersion"],
-                    via_device=(DOMAIN, appliance_id),
+                    **via_device_kwargs,
                 )
 
             for hot_water_zone in appliance["hotWaterZones"]:
@@ -186,10 +200,25 @@ class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
                     name=hot_water_zone["name"],
                     manufacturer="Remeha",
                     model="Hot Water Zone",
-                    via_device=(DOMAIN, appliance_id),
+                    **via_device_kwargs,
                 )
 
         return data
+
+    def _via_device_kwargs(self, appliance_id: str, appliance_device_kwargs: dict):
+        """Return the DeviceInfo kwargs linking a zone device to its appliance."""
+        if not _HAS_VIA_DEVICE_ID:
+            return {"via_device": (DOMAIN, appliance_id)}
+
+        # via_device_id refers to the device registry id of the appliance, so make
+        # sure the appliance device exists before the zone devices are created.
+        if self.config_entry is None:
+            return {}
+        device = dr.async_get(self.hass).async_get_or_create(
+            config_entry_id=self.config_entry.entry_id,
+            **appliance_device_kwargs,
+        )
+        return {"via_device_id": device.id}
 
     def get_by_id(self, item_id: str):
         """Return item with the specified item id."""
