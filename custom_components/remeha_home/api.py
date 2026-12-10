@@ -148,6 +148,14 @@ class RemehaHomeAPI:
         )
         response.raise_for_status()
 
+    async def async_activate_dhw_boost(self, hot_water_zone_id: str):
+        """Activate boost mode, heating the hot water to the comfort setpoint now."""
+        response = await self._async_api_request(
+            "POST",
+            f"/hot-water-zones/{hot_water_zone_id}/modes/boost",
+        )
+        response.raise_for_status()
+
     async def async_set_dhw_comfort_setpoint(
         self, hot_water_zone_id: str, setpoint: float
     ):

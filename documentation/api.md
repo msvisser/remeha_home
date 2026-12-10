@@ -189,6 +189,11 @@ Switch to the Schedule mode for the hot water zone.
 ## POST `/hot-water-zones/{hot_water_zone_id}/modes/continuous-comfort`
 Switch to the Comfort mode for the hot water zone.
 
+## POST `/hot-water-zones/{hot_water_zone_id}/modes/boost`
+Activate boost mode for the hot water zone, heating the water to the comfort setpoint outside of the schedule.
+While boost is active, `dhwZoneMode` is reported as `Boost` and `boostModeEndTime` contains the end time.
+To stop boost early, switch to another mode, e.g. `/modes/schedule`.
+
 ## POST `/hot-water-zones/{hot_water_zone_id}/reduced-setpoint`
 Set the target temperature of the Eco mode for the hot water zone.
 
