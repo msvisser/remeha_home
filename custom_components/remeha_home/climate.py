@@ -23,6 +23,11 @@ from .coordinator import RemehaHomeUpdateCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
+# Home Assistant 2026.x renamed the temperature properties to native_* and
+# deprecated the old names (removed in 2027.11). Older versions only know the old
+# names, so the entity implements native_* and aliases the old names when needed.
+_HAS_NATIVE_TEMPERATURE = hasattr(ClimateEntity, "native_current_temperature")
+
 REMEHA_MODE_TO_HVAC_MODE = {
     "Scheduling": HVACMode.AUTO,
     "TemporaryOverride": HVACMode.AUTO,
@@ -83,7 +88,6 @@ class RemehaHomeClimateEntity(CoordinatorEntity, ClimateEntity):
         | ClimateEntityFeature.TURN_OFF
         | ClimateEntityFeature.TURN_ON
     )
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_precision = PRECISION_HALVES
     _attr_has_entity_name = True
     _attr_name = None
@@ -114,16 +118,27 @@ class RemehaHomeClimateEntity(CoordinatorEntity, ClimateEntity):
         return self.coordinator.get_device_info(self.climate_zone_id)
 
     @property
-    def current_temperature(self) -> float | None:
+    def native_temperature_unit(self) -> str:
+        """Return the unit of measurement the entity reports temperatures in."""
+        return UnitOfTemperature.CELSIUS
+
+    @property
+    def native_current_temperature(self) -> float | None:
         """Return the current temperature."""
         return self._data["roomTemperature"]
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the target temperature."""
         if self.hvac_mode == HVACMode.OFF:
             return None
         return self._data["setPoint"]
+
+    if not _HAS_NATIVE_TEMPERATURE:
+        # Compatibility with Home Assistant versions before the native_* rename
+        temperature_unit = native_temperature_unit
+        current_temperature = native_current_temperature
+        target_temperature = native_target_temperature
 
     @property
     def min_temp(self) -> float:

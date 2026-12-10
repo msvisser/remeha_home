@@ -17,9 +17,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 import homeassistant.util.dt as dt_util
 
 from .const import (
+    APPLIANCE_EXTRA_SENSOR_TYPES,
     APPLIANCE_SENSOR_TYPES,
     CLIMATE_ZONE_SENSOR_TYPES,
     DOMAIN,
+    HOT_WATER_ZONE_EXTRA_SENSOR_TYPES,
     HOT_WATER_ZONE_SENSOR_TYPES,
 )
 from .coordinator import RemehaHomeUpdateCoordinator
@@ -40,6 +42,11 @@ async def async_setup_entry(
             entities.append(
                 RemehaHomeSensor(coordinator, appliance_id, entity_description)
             )
+        for entity_description in APPLIANCE_EXTRA_SENSOR_TYPES:
+            if entity_description.key in appliance:
+                entities.append(
+                    RemehaHomeSensor(coordinator, appliance_id, entity_description)
+                )
 
         for climate_zone in appliance["climateZones"]:
             climate_zone_id = climate_zone["climateZoneId"]
@@ -54,6 +61,13 @@ async def async_setup_entry(
                 entities.append(
                     RemehaHomeSensor(coordinator, hot_water_zone_id, entity_description)
                 )
+            for entity_description in HOT_WATER_ZONE_EXTRA_SENSOR_TYPES:
+                if entity_description.key in hot_water_zone:
+                    entities.append(
+                        RemehaHomeSensor(
+                            coordinator, hot_water_zone_id, entity_description
+                        )
+                    )
 
     async_add_entities(entities)
 
@@ -95,9 +109,16 @@ class RemehaHomeSensor(CoordinatorEntity, SensorEntity):
         value = data
 
         if self.entity_description.device_class == SensorDeviceClass.TIMESTAMP:
-            return dt_util.parse_datetime(value).replace(
-                tzinfo=dt_util.DEFAULT_TIME_ZONE
-            )
+            if not value:
+                return None
+            timestamp = dt_util.parse_datetime(value)
+            # The API uses 0001-01-01 as a placeholder for "no time set"
+            if timestamp is None or timestamp.year <= 1:
+                return None
+            # Only assume the local time zone when the API omits one
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+            return timestamp
 
         return value
 
