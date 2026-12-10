@@ -30,6 +30,7 @@ _HAS_NATIVE_TEMPERATURE = hasattr(WaterHeaterEntity, "native_current_temperature
 OPERATION_SCHEDULE = "schedule"
 OPERATION_COMFORT = "comfort"
 OPERATION_ECO = "eco"
+OPERATION_BOOST = "boost"
 
 OPERATION_LIST = [OPERATION_SCHEDULE, OPERATION_COMFORT, OPERATION_ECO]
 
@@ -40,12 +41,14 @@ REMEHA_DHW_MODE_TO_OPERATION = {
     "Scheduling": OPERATION_SCHEDULE,
     "ContinuousComfort": OPERATION_COMFORT,
     "Off": OPERATION_ECO,
+    "Boost": OPERATION_BOOST,
 }
 
 OPERATION_TO_REMEHA_DHW_MODE = {
     OPERATION_SCHEDULE: "Scheduling",
     OPERATION_COMFORT: "ContinuousComfort",
     OPERATION_ECO: "Off",
+    OPERATION_BOOST: "Boost",
 }
 
 
@@ -78,7 +81,6 @@ class RemehaHomeWaterHeaterEntity(CoordinatorEntity, WaterHeaterEntity):
     )
     _attr_precision = PRECISION_WHOLE
     _attr_target_temperature_step = 1.0
-    _attr_operation_list = OPERATION_LIST
     _attr_has_entity_name = True
     _attr_name = None
 
@@ -131,12 +133,20 @@ class RemehaHomeWaterHeaterEntity(CoordinatorEntity, WaterHeaterEntity):
         """Return the current operation mode."""
         return REMEHA_DHW_MODE_TO_OPERATION.get(self._data.get("dhwZoneMode"))
 
+    @property
+    def operation_list(self) -> list[str]:
+        """Return the available operation modes, including boost if supported."""
+        if self._data.get("capabilityBoostMode"):
+            return [*OPERATION_LIST, OPERATION_BOOST]
+        return OPERATION_LIST
+
     def _active_setpoint_is_reduced(self) -> bool:
         """Return whether the reduced (eco) setpoint is the active one."""
         operation = self.current_operation
         if operation == OPERATION_ECO:
             return True
-        if operation == OPERATION_COMFORT:
+        if operation in (OPERATION_COMFORT, OPERATION_BOOST):
+            # Boost heats the water to the comfort setpoint
             return False
 
         # In schedule mode, the active setpoint is whichever the target matches
@@ -221,6 +231,11 @@ class RemehaHomeWaterHeaterEntity(CoordinatorEntity, WaterHeaterEntity):
             )
         elif operation_mode == OPERATION_ECO:
             await self.api.async_set_dhw_mode_anti_frost(self.hot_water_zone_id)
+        elif (
+            operation_mode == OPERATION_BOOST
+            and self._data.get("capabilityBoostMode")
+        ):
+            await self.api.async_activate_dhw_boost(self.hot_water_zone_id)
         else:
             raise ValueError(f"Unsupported operation mode: {operation_mode}")
 
