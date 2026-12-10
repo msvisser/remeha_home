@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 import logging
 
 import asyncio
-from aiohttp.client_exceptions import ClientResponseError
+from aiohttp.client_exceptions import ClientError, ClientResponseError
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import DeviceInfo
@@ -15,6 +15,15 @@ from .api import RemehaHomeAPI
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
+
+_EMPTY_CONSUMPTION_DATA = {
+    "heatingEnergyConsumed": 0.0,
+    "hotWaterEnergyConsumed": 0.0,
+    "coolingEnergyConsumed": 0.0,
+    "heatingEnergyDelivered": 0.0,
+    "hotWaterEnergyDelivered": 0.0,
+    "coolingEnergyDelivered": 0.0,
+}
 
 
 class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
@@ -81,11 +90,14 @@ class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
                 >= timedelta(minutes=14, seconds=45)
             ):
                 try:
-                    consumption_data = (
-                        await self.api.async_get_consumption_data_for_today(
-                            appliance_id
+                    # Consumption data is optional, so never let a slow consumption
+                    # endpoint fail the whole dashboard update.
+                    async with asyncio.timeout(15):
+                        consumption_data = (
+                            await self.api.async_get_consumption_data_for_today(
+                                appliance_id
+                            )
                         )
-                    )
                     _LOGGER.debug(
                         "Requested consumption data for appliance %s: %s",
                         appliance_id,
@@ -97,22 +109,19 @@ class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
                             consumption_data["data"][0]
                         )
                     else:
-                        _LOGGER.warning(
+                        # Some appliances (e.g. heat pumps) never report consumption
+                        # data, so this is expected and not worth a warning.
+                        _LOGGER.debug(
                             "No consumption data found for appliance %s", appliance_id
                         )
-                        self.appliance_consumption_data[appliance_id] = {
-                            "heatingEnergyConsumed": 0.0,
-                            "hotWaterEnergyConsumed": 0.0,
-                            "coolingEnergyConsumed": 0.0,
-                            "heatingEnergyDelivered": 0.0,
-                            "hotWaterEnergyDelivered": 0.0,
-                            "coolingEnergyDelivered": 0.0,
-                        }
+                        self.appliance_consumption_data[appliance_id] = dict(
+                            _EMPTY_CONSUMPTION_DATA
+                        )
 
                     self.appliance_last_consumption_data_update[appliance_id] = now
-                except ClientResponseError as err:
+                except (ClientError, TimeoutError) as err:
                     _LOGGER.warning(
-                        "Failed to request consumption data for appliance %s: %s",
+                        "Failed to request consumption data for appliance %s: %r",
                         appliance_id,
                         err,
                     )
@@ -123,14 +132,7 @@ class RemehaHomeUpdateCoordinator(DataUpdateCoordinator):
                     appliance_id
                 ]
             else:
-                appliance["consumptionData"] = {
-                    "heatingEnergyConsumed": 0.0,
-                    "hotWaterEnergyConsumed": 0.0,
-                    "coolingEnergyConsumed": 0.0,
-                    "heatingEnergyDelivered": 0.0,
-                    "hotWaterEnergyDelivered": 0.0,
-                    "coolingEnergyDelivered": 0.0,
-                }
+                appliance["consumptionData"] = dict(_EMPTY_CONSUMPTION_DATA)
 
             self.device_info[appliance_id] = DeviceInfo(
                 identifiers={(DOMAIN, appliance_id)},
