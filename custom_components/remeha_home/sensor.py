@@ -95,9 +95,16 @@ class RemehaHomeSensor(CoordinatorEntity, SensorEntity):
         value = data
 
         if self.entity_description.device_class == SensorDeviceClass.TIMESTAMP:
-            return dt_util.parse_datetime(value).replace(
-                tzinfo=dt_util.DEFAULT_TIME_ZONE
-            )
+            if not value:
+                return None
+            timestamp = dt_util.parse_datetime(value)
+            # The API uses 0001-01-01 as a placeholder for "no time set"
+            if timestamp is None or timestamp.year <= 1:
+                return None
+            # Only assume the local time zone when the API omits one
+            if timestamp.tzinfo is None:
+                timestamp = timestamp.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
+            return timestamp
 
         return value
 
