@@ -17,9 +17,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 import homeassistant.util.dt as dt_util
 
 from .const import (
+    APPLIANCE_EXTRA_SENSOR_TYPES,
     APPLIANCE_SENSOR_TYPES,
     CLIMATE_ZONE_SENSOR_TYPES,
     DOMAIN,
+    HOT_WATER_ZONE_EXTRA_SENSOR_TYPES,
     HOT_WATER_ZONE_SENSOR_TYPES,
 )
 from .coordinator import RemehaHomeUpdateCoordinator
@@ -40,6 +42,11 @@ async def async_setup_entry(
             entities.append(
                 RemehaHomeSensor(coordinator, appliance_id, entity_description)
             )
+        for entity_description in APPLIANCE_EXTRA_SENSOR_TYPES:
+            if entity_description.key in appliance:
+                entities.append(
+                    RemehaHomeSensor(coordinator, appliance_id, entity_description)
+                )
 
         for climate_zone in appliance["climateZones"]:
             climate_zone_id = climate_zone["climateZoneId"]
@@ -54,6 +61,13 @@ async def async_setup_entry(
                 entities.append(
                     RemehaHomeSensor(coordinator, hot_water_zone_id, entity_description)
                 )
+            for entity_description in HOT_WATER_ZONE_EXTRA_SENSOR_TYPES:
+                if entity_description.key in hot_water_zone:
+                    entities.append(
+                        RemehaHomeSensor(
+                            coordinator, hot_water_zone_id, entity_description
+                        )
+                    )
 
     async_add_entities(entities)
 
